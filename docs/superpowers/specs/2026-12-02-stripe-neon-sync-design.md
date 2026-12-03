@@ -44,10 +44,13 @@ src/
     demo.ts             GET /, POST /demo/checkout, GET /demo/status, GET /demo/status.json
   sync/
     outbox.ts           record / claim / complete / fail / claimDue for stripe.sync_events
-    worker.ts           processEvent: claim → lock → fetch → upsert → complete
-    objects.ts          registry: object type → { eventTypes, fetch(id), list(), upsert(tx, obj, fetchedAt) }
+    backoff.ts          the retry schedule
+    lock.ts             the per-object advisory lock
+    worker.ts           processEvent: claim → lock → fetch → upsert → complete; sweepDue
+    objects/            the registry: one file per object type, plus index.ts, types.ts, shared.ts
     reconcile.ts        replay /v1/events since the cursor
     backfill.ts         list and upsert every registered type
+    errors.ts           retryable vs permanent
     stripe.ts           the configured Stripe client
   db/
     client.ts
@@ -56,6 +59,9 @@ scripts/
   backfill.ts           npm run backfill
   seed.ts               npm run seed: test-mode products and prices
   dev.sh                npm run dev: local function + stripe listen
+  migrate.ts            apply drizzle/ migrations
+  neon-env.sh           write a branch's connection strings into .env.test / .env.local
+  event-types.ts        print the handled event types
 drizzle/                migrations
 neon.ts                 function, env and triggers (@neon/config)
 ```
@@ -104,7 +110,7 @@ Both are on by default. A dev deploy turns both off (env `TRIGGERS=off`).
    4. Deleted object (`deleted: true`) or a `resource_missing` 404 → set `deleted_at = now()`, keep the row.
 3. Mark the event `done` (`processed_at = now()`, `last_error = null`).
 
-### 4.3 The object registry (`objects.ts`)
+### 4.3 The object registry (`src/sync/objects/`)
 
 Each entry:
 
@@ -113,9 +119,9 @@ type SyncedObject<T> = {
   objectType: string;                 // 'customer'
   eventTypes: string[];               // ['customer.created', 'customer.updated', 'customer.deleted']
   fetch(id: string): Promise<T | Deleted>;
-  list(): AsyncIterable<T>;           // for backfill
-  upsert(tx: Tx, obj: T, fetchedAt: Date): Promise<void>;
-  markDeleted(tx: Tx, id: string): Promise<void>;
+  listPages(): AsyncIterable<{ fetchedAt: Date; data: T[] }>;  // for backfill; fetchedAt = when the page was requested
+  upsert(tx: Tx, obj: T, fetchedAt: Date, eventId: string | null): Promise<boolean>;  // true when it wrote
+  markDeleted(tx: Tx, id: string, fetchedAt: Date, eventId: string | null): Promise<void>;
 };
 ```
 
@@ -128,10 +134,12 @@ v1 entries:
 | `price` | `price.created/updated/deleted` | `prices.retrieve` | `prices.list` (active and inactive) |
 | `subscription` | `customer.subscription.*` (created, updated, deleted, paused, resumed, trial_will_end, pending_update_applied, pending_update_expired) | `subscriptions.retrieve` | `subscriptions.list({ status: 'all' })` |
 
-Subscription items are written by the subscription upsert, never on their own: page through `items` when
-`has_more`, upsert each, and delete that subscription's items not in the fetched set.
+Subscription items are written by the subscription upsert, never on their own, and only when the subscription write
+itself won: page through `items` when `has_more`, upsert each, and set `deleted_at` on that subscription's live items
+that are not in the fetched set (soft delete, like every other row; a re-added item is live again).
 
-Adding an object type = a table in `stripe-schema.ts`, a migration, and a registry entry. Nothing else changes.
+Adding an object type = a table in `stripe-schema.ts`, a migration, a file in `src/sync/objects/` and a line in its
+`registry`. Nothing else changes.
 
 ### 4.4 Errors and retries
 
@@ -147,13 +155,15 @@ Adding an object type = a table in `stripe-schema.ts`, a migration, and a regist
 1. Read `stripe.sync_state['events_cursor']` (a timestamp). None → now − 3 days.
 2. `events.list({ created: { gte: cursor − 1h }, types: <all handled types> })`, auto-paginated. The hour of overlap
    is deliberate: the `ON CONFLICT` makes re-seen events free. The Events API keeps 30 days.
-3. Insert each with `source='reconcile'`; process the new rows the same way the sweep does.
-4. Save the newest `created` seen as the cursor.
+3. Insert each with `source='reconcile'`.
+4. Save the run's start time as the cursor, only after every page was listed and recorded, so a failed run is simply
+   repeated by the next one.
+5. Process the newly recorded rows within a 10-minute budget; rows left over are due, so the sweep takes them.
 
 ### 4.6 Backfill: `npm run backfill`
 
-For each registry entry, `list()` and upsert each object under its advisory lock with `fetchedAt` = when its page was
-fetched. A list response is a fresh read from Stripe, so no per-object fetch is needed.
+For each registry entry, `listPages()` and upsert each object under its advisory lock with `fetchedAt` = when its
+page was requested. A list response is a fresh read from Stripe, so no per-object fetch is needed.
 
 ### 4.7 Monotonic upserts
 
@@ -199,7 +209,7 @@ Env on the function (never in the repo): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SE
 
 ## 7. Demo page
 
-Hono JSX, no frontend build. Mounted only when `DEMO=on` **and** `STRIPE_SECRET_KEY` starts with `sk_test_`;
+Hono's `html` tagged template (escapes interpolations), no JSX and no frontend build. Mounted only when `DEMO=on` **and** `STRIPE_SECRET_KEY` starts with `sk_test_`;
 otherwise the routes return 404.
 
 - `GET /`: active recurring prices read from `stripe.prices` (the page itself shows the sync), each with Subscribe.
@@ -214,9 +224,12 @@ valid `parseTriggerDelivery` from `@neon/functions/triggers`; otherwise 401 / 40
 
 ## 9. Local development
 
-- `npm run dev`: the function locally (`neon dev`, port 8787) against a Neon dev branch, plus
-  `stripe listen --forward-to localhost:8787/stripe/webhook`; the `whsec_` it prints goes into `.env.local`.
-- `npm run seed`: test-mode products and prices tagged `metadata.template = 'stripe-neon-sync'`; idempotent.
+- Neon branches: `dev` for `npm run dev`, `test` for Vitest (its tables are truncated between tests).
+- `npm run dev`: the function locally (`neon dev`, port 8787) against the linked `dev` branch, plus
+  `stripe listen --forward-to localhost:8787/stripe/webhook`; the script writes the CLI's `whsec_` into
+  `.env.local` without printing it.
+- `npm run seed`: test-mode products and prices tagged `metadata.template = 'stripe-neon-sync'`; idempotent by
+  lookup key.
 - `npm run backfill`; `stripe trigger customer.subscription.created` exercises the whole path.
 
 ## 10. Testing
