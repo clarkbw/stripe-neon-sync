@@ -1,0 +1,37 @@
+{
+  "name": "stripe-neon-sync",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Keep a Neon Postgres database in sync with Stripe: webhooks, an outbox, and a worker that reads Stripe as the source of truth.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24.2"
+  },
+  "scripts": {
+    "dev": "./scripts/dev.sh",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node --env-file-if-exists=.env.test scripts/migrate.ts",
+    "db:migrate:dev": "node --env-file=.env.local scripts/migrate.ts --any-branch",
+    "seed": "node --env-file=.env.local scripts/seed.ts",
+    "backfill": "node --env-file=.env.local scripts/backfill.ts"
+  },
+  "dependencies": {
+    "@neon/functions": "^0.11.0",
+    "drizzle-orm": "^0.45.4",
+    "hono": "4.13.14",
+    "pg": "^8.23.1",
+    "stripe": "23.2.0"
+  },
+  "devDependencies": {
+    "@neon/config": "^1.14.0",
+    "@types/node": "^24.19.4",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
+    "msw": "^2.15.0",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12"
+  }
+}
