@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { ConfigError } from "./lib/config.ts";
 import { log } from "./lib/log.ts";
+import { demo } from "./routes/demo.ts";
 import { jobs } from "./routes/jobs.ts";
 import { webhook } from "./routes/webhook.ts";
 import { describeError } from "./sync/errors.ts";
@@ -23,5 +24,7 @@ app.onError((err, c) => {
 
 app.route("/stripe", webhook);
 app.route("/jobs", jobs);
+// Last: its routes answer 404 unless the demo is on (spec §7).
+app.route("/", demo);
 
 export default app;
