@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../../src/db/client.ts";
 import { customers, syncEvents } from "../../src/db/stripe-schema.ts";
 import { app } from "../../src/index.ts";
 import { settle } from "../background.ts";
 import { resetDb } from "../db.ts";
-import { customer, event, signedWebhook } from "../fixtures.ts";
+import { customer, event, signedWebhook, thinEvent } from "../fixtures.ts";
 import { calls, server, stripeRoute } from "../msw.ts";
 import { failPoolCheckouts } from "../pool.ts";
 
@@ -97,5 +97,40 @@ describe("POST /stripe/webhook", () => {
     } finally {
       restore();
     }
+  });
+
+  it("answers 500 when STRIPE_WEBHOOK_SECRET isn't set, so Stripe keeps the event until it is", async () => {
+    const body = payload();
+    const signature = await signedWebhook(body);
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "");
+    expect((await post(body, signature)).status).toBe(500);
+    expect(await eventCount()).toBe(0);
+  });
+});
+
+describe("POST /stripe/webhook with thin events", () => {
+  it("syncs a thin v1 event from its related object", async () => {
+    server.use(stripeRoute("get", "/v1/customers/:id", customer({ email: "thin@example.com" })));
+    const body = JSON.stringify(thinEvent("v1.customer.updated", "cus_test1"));
+    const res = await post(body, await signedWebhook(body));
+    expect(res.status).toBe(200);
+    await settle();
+    const [row] = await db().select().from(customers);
+    expect(row).toMatchObject({ id: "cus_test1", email: "thin@example.com", lastEventId: "evt_thin1" });
+    const [ev] = await db().select().from(syncEvents);
+    expect(ev).toMatchObject({ id: "evt_thin1", type: "customer.updated", objectType: "customer", status: "done" });
+    expect(ev!.created).toEqual(new Date("2026-12-03T12:00:00.000Z"));
+  });
+
+  it("rejects a thin event with a bad signature", async () => {
+    const body = JSON.stringify(thinEvent("v1.customer.updated", "cus_test1"));
+    expect((await post(body, await signedWebhook(body, { secret: "whsec_someone_else" }))).status).toBe(400);
+    expect(await eventCount()).toBe(0);
+  });
+
+  it("answers 200 to a thin event it doesn't sync, and stores nothing", async () => {
+    const body = JSON.stringify(thinEvent("v2.core.account.updated", "acct_1"));
+    expect((await post(body, await signedWebhook(body))).status).toBe(200);
+    expect(await eventCount()).toBe(0);
   });
 });

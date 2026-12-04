@@ -7,7 +7,7 @@ async function loadConfig() {
   return (await import("../neon.ts")).default;
 }
 
-const STORED = [...REQUIRED_ENV, "PUBLIC_BASE_URL", "DEMO"];
+const STORED = [...REQUIRED_ENV, "STRIPE_WEBHOOK_SECRET", "PUBLIC_BASE_URL", "DEMO"];
 
 function clearDeployEnv() {
   for (const key of [...STORED, "LOG_LEVEL", "TRIGGERS"]) vi.stubEnv(key, undefined);

@@ -1,20 +1,29 @@
 import { describe, expect, it, vi } from "vitest";
-import { config, ConfigError, demoEnabled } from "../../src/lib/config.ts";
+import { config, ConfigError, demoEnabled, webhookSecret } from "../../src/lib/config.ts";
 
 describe("config", () => {
   it("reads the Stripe keys and defaults network retries to 2", () => {
     vi.stubEnv("STRIPE_MAX_NETWORK_RETRIES", "");
     expect(config()).toEqual({
       stripeSecretKey: "sk_test_dummy",
-      stripeWebhookSecret: "whsec_test_secret",
       maxNetworkRetries: 2,
       publicBaseUrl: undefined,
     });
   });
 
+  it("needs only the secret key, so scripts run without a webhook secret", () => {
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "");
+    expect(config().stripeSecretKey).toBe("sk_test_dummy");
+  });
+
+  it("webhookSecret() names the webhook secret when it's missing", () => {
+    expect(webhookSecret()).toBe("whsec_test_secret");
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "");
+    expect(() => webhookSecret()).toThrow(/STRIPE_WEBHOOK_SECRET/);
+  });
+
   it("names every missing variable", () => {
     vi.stubEnv("STRIPE_SECRET_KEY", "");
-    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "");
     const err = (() => {
       try {
         config();
@@ -23,7 +32,7 @@ describe("config", () => {
       }
     })();
     expect(err).toBeInstanceOf(ConfigError);
-    expect((err as ConfigError).missing).toEqual(["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"]);
+    expect((err as ConfigError).missing).toEqual(["STRIPE_SECRET_KEY"]);
   });
 
   it("rejects a STRIPE_MAX_NETWORK_RETRIES that isn't a whole number", () => {

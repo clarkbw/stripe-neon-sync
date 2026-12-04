@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import type Stripe from "stripe";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../../src/db/client.ts";
 import { customers, prices } from "../../src/db/stripe-schema.ts";
 import { customerObject } from "../../src/sync/objects/customers.ts";
@@ -60,6 +60,24 @@ describe("products", () => {
   it("a product Stripe no longer has (404 resource_missing) is Deleted", async () => {
     server.use(stripeRoute("get", "/v1/products/:id", stripeError(404, "invalid_request_error", "resource_missing")));
     expect(await productObject.fetch("prod_test1")).toEqual({ deleted: true, id: "prod_test1" });
+  });
+
+  it("warns when Stripe has no such object, since a key for another account looks exactly like this", async () => {
+    vi.stubEnv("LOG_LEVEL", "warn");
+    const lines: string[] = [];
+    const spy = vi.spyOn(process.stdout, "write").mockImplementation((chunk: string | Uint8Array) => {
+      lines.push(String(chunk));
+      return true;
+    });
+    try {
+      server.use(stripeRoute("get", "/v1/products/:id", stripeError(404, "invalid_request_error", "resource_missing")));
+      await productObject.fetch("prod_test1");
+    } finally {
+      spy.mockRestore();
+    }
+    const warning = lines.map((l) => JSON.parse(l) as Record<string, unknown>).find((l) => l.level === "warn");
+    expect(warning).toMatchObject({ id: "prod_test1" });
+    expect(String(warning!.msg)).toMatch(/STRIPE_SECRET_KEY/);
   });
 
   it("lists active and inactive products page by page", async () => {

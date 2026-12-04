@@ -61,12 +61,18 @@ Put a test-mode secret key (`sk_test_…`) in `.env.local` as `STRIPE_SECRET_KEY
 
 ```sh
 npm run db:migrate:dev   # create the stripe schema on dev
-npm run seed             # two test-mode plans
 npm run dev              # the function on :8787, with `stripe listen` forwarding webhooks
 ```
 
+`npm run dev` forwards events from the account `STRIPE_SECRET_KEY` belongs to. In a second terminal:
+
+```sh
+npm run seed             # two test-mode plans; their webhooks bring them into Neon
+```
+
 Open http://localhost:8787, subscribe with card `4242 4242 4242 4242`, and watch the customer, subscription and items
-appear. Or, in another terminal: `stripe trigger customer.subscription.created`.
+appear. If the account already had prices before `npm run dev` started, `npm run backfill` brings those in. To fire
+events by hand, use the same key: `STRIPE_API_KEY=sk_test_… stripe trigger customer.subscription.created`.
 
 ## Use it in your app
 
@@ -108,14 +114,32 @@ neon functions get app --branch main     # the invocation URL
 ```
 
 In the Stripe Dashboard (Developers → Webhooks), add an endpoint at `<invocation URL>/stripe/webhook` with the
-events `node scripts/event-types.ts` prints and API version `2026-11-18.endive`. Put its signing secret in
-`.env.deploy-main` as `STRIPE_WEBHOOK_SECRET` and deploy again. Then mirror what's already there:
+events `node scripts/event-types.ts` prints and API version `2026-11-18.endive`. Either payload style works: a
+snapshot endpoint, or an event destination with the thin payload (`v1.customer.updated` and so on; the sync only
+ever needs the object's ID). Put its signing secret in `.env.deploy-main` as `STRIPE_WEBHOOK_SECRET` and deploy
+again. Then mirror what's already there, with the key read from the file rather than typed into your shell history:
 
 ```sh
-DATABASE_URL=$(neon connection-string main --pooled) STRIPE_SECRET_KEY=… node scripts/backfill.ts
+DATABASE_URL=$(neon connection-string main --pooled) node --env-file=.env.deploy-main scripts/backfill.ts
 ```
 
 A deploy to another branch with `TRIGGERS=off` turns the sweep and reconcile off there.
+
+## When events die
+
+An event is `dead` after eight failed attempts, or at once on an error no retry can fix. The usual cause is the key:
+rotated, revoked, or a restricted key missing a read permission. Every event in that window dies, and the objects it
+touched stay stale until they change again. Once the key is fixed, either re-run the backfill, or put the dead
+events back in the queue for the next sweep:
+
+```sql
+select id, type, object_id, attempts, last_error from stripe.sync_events where status = 'dead' order by received_at;
+
+update stripe.sync_events set status = 'failed', attempts = 0, next_attempt_at = now() where status = 'dead';
+```
+
+A worker log line `Stripe has no such object` for objects you know exist means `STRIPE_SECRET_KEY` belongs to a
+different account or sandbox than the one sending the webhooks.
 
 ## Test
 

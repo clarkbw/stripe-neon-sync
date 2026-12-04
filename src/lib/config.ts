@@ -1,7 +1,6 @@
 // Typed environment. Reads process.env on every call, so tests can stub variables per case.
 export type Config = {
   stripeSecretKey: string;
-  stripeWebhookSecret: string;
   maxNetworkRetries: number;
   publicBaseUrl: string | undefined;
 };
@@ -16,7 +15,9 @@ export class ConfigError extends Error {
   }
 }
 
-export const REQUIRED_ENV = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"] as const;
+// What every caller needs. The webhook secret is only the webhook route's (webhookSecret()), so the scripts and an
+// adopting app's own code run without one.
+export const REQUIRED_ENV = ["STRIPE_SECRET_KEY"] as const;
 
 export function config(): Config {
   const env = process.env;
@@ -27,10 +28,16 @@ export function config(): Config {
   if (missing.length > 0) throw new ConfigError(missing);
   return {
     stripeSecretKey: env.STRIPE_SECRET_KEY!,
-    stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET!,
     maxNetworkRetries: retries,
     publicBaseUrl: env.PUBLIC_BASE_URL?.replace(/\/+$/, "") || undefined,
   };
+}
+
+// The webhook endpoint's signing secret. Missing → ConfigError → 500, so Stripe keeps retrying until it's set.
+export function webhookSecret(): string {
+  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!secret) throw new ConfigError(["STRIPE_WEBHOOK_SECRET"]);
+  return secret;
 }
 
 // Spec §7: the demo page creates real Checkout Sessions, so it needs DEMO=on and a test-mode secret key.

@@ -96,6 +96,19 @@ export function event(type: string, object: { id?: string; object?: string }, o:
   } as unknown as Stripe.Event;
 }
 
+// A thin event notification (an event destination with the "Thin" payload): only the related object's ID.
+export function thinEvent(type: string, relatedId: string, o: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: "evt_thin1",
+    object: "v2.core.event",
+    type,
+    created: "2026-12-03T12:00:00.000Z",
+    livemode: false,
+    related_object: { id: relatedId, type: type.split(".")[1], url: `/v1/${type.split(".")[1]}s/${relatedId}` },
+    ...o,
+  };
+}
+
 // A Stripe-Signature header for `payload`, as Stripe would send it.
 export function signedWebhook(payload: string, opts: { secret?: string; timestamp?: number } = {}): Promise<string> {
   return stripe().webhooks.generateTestHeaderStringAsync({

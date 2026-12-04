@@ -20,6 +20,12 @@ describe("seed", () => {
     expect(priceForm.get("recurring[interval]")).toBe("month");
   });
 
+  it("runs without a webhook secret, as the quickstart's .env.local has none yet", async () => {
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "");
+    server.use(stripeRoute("get", "/v1/prices", list([price({ lookup_key: PLANS[0]!.lookupKey }), price({ lookup_key: PLANS[1]!.lookupKey })])));
+    expect(await seed()).toEqual([]);
+  });
+
   it("refuses a live key before calling Stripe", async () => {
     vi.stubEnv("STRIPE_SECRET_KEY", "sk_live_dummy");
     await expect(seed()).rejects.toThrow(/test-mode/);

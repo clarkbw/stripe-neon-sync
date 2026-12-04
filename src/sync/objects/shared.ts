@@ -1,5 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
+import { log } from "../../lib/log.ts";
 import { isResourceMissing } from "../errors.ts";
 import type { Deleted, Page } from "./types.ts";
 
@@ -13,13 +14,15 @@ export const idOf = (value: string | { id: string }): string => (typeof value ==
 // The WHERE of ON CONFLICT … DO UPDATE: only a later read replaces a row (spec §4.7).
 export const newer = (syncedAt: PgColumn): SQL => sql`${syncedAt} < excluded.synced_at`;
 
-// retrieve() for one object; a 404 resource_missing means it's gone.
+// retrieve() for one object; a 404 resource_missing means it's gone. A key for another Stripe account (or sandbox)
+// than the one sending the webhooks gets exactly this answer for everything, so say so.
 export async function fetchOrDeleted<T>(id: string, retrieve: () => Promise<T | Deleted>): Promise<T | Deleted> {
   try {
     return await retrieve();
   } catch (err) {
-    if (isResourceMissing(err)) return { deleted: true, id };
-    throw err;
+    if (!isResourceMissing(err)) throw err;
+    log.warn("Stripe has no such object; marking it deleted. If that's unexpected, check STRIPE_SECRET_KEY is for the account sending the webhooks", { id });
+    return { deleted: true, id };
   }
 }
 

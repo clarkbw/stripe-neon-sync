@@ -16,7 +16,7 @@ export default defineConfig({
       name: "Stripe → Neon sync",
       source: "./src/index.ts",
       env: {
-        ...Object.fromEntries([...REQUIRED_ENV, "PUBLIC_BASE_URL", "DEMO"].map((key) => [key, stored(process.env[key])])),
+        ...Object.fromEntries([...REQUIRED_ENV, "STRIPE_WEBHOOK_SECRET", "PUBLIC_BASE_URL", "DEMO"].map((key) => [key, stored(process.env[key])])),
         LOG_LEVEL: process.env.LOG_LEVEL || "info",
       },
       dev: { port: 8787 },
