@@ -1,0 +1,62 @@
+name: CI
+# Typecheck, then the tests against an expiring child of the Neon branch `test`, which the workflow migrates first.
+# Needs the repository secret NEON_API_KEY and the variable NEON_PROJECT_ID.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The Free plan caps a project at 10 branches: one test branch at a time, and expires_at cleans up after a crash.
+    concurrency:
+      group: neon-ci-branch
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm install -g neon@9.6.0
+      - name: An hour's life for the test branch
+        run: echo "EXPIRES_AT=$(date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+      - id: branch
+        uses: neondatabase/create-branch-action@v6
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          api_key: ${{ secrets.NEON_API_KEY }}
+          parent_branch: test
+          branch_name: ci-run-${{ github.run_id }}-${{ github.run_attempt }}
+          expires_at: ${{ env.EXPIRES_AT }}
+          ssl: verify-full
+      - name: Migrate the test branch, then run the tests
+        # The action's URL outputs aren't masked, so the URLs are fetched and masked inside the step.
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          BRANCH_ID: ${{ steps.branch.outputs.branch_id }}
+        run: |
+          DATABASE_URL_UNPOOLED=$(neon connection-string "$BRANCH_ID" --project-id "$NEON_PROJECT_ID")
+          DATABASE_URL=$(neon connection-string "$BRANCH_ID" --project-id "$NEON_PROJECT_ID" --pooled)
+          password=$(node -e 'console.log(decodeURIComponent(new URL(process.argv[1]).password))' "$DATABASE_URL_UNPOOLED")
+          echo "::add-mask::$password"
+          echo "::add-mask::$DATABASE_URL_UNPOOLED"
+          echo "::add-mask::$DATABASE_URL"
+          host=$(node -e 'console.log(new URL(process.argv[1]).hostname)' "$DATABASE_URL_UNPOOLED")
+          export DATABASE_URL DATABASE_URL_UNPOOLED TEST_DB_ENDPOINT_ID="${host%%.*}"
+          npm run db:migrate
+          npm test
+      - name: Delete the test branch
+        if: always() && steps.branch.outputs.branch_id != ''
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          BRANCH_ID: ${{ steps.branch.outputs.branch_id }}
+        run: neon branches delete "$BRANCH_ID" --project-id "$NEON_PROJECT_ID"
