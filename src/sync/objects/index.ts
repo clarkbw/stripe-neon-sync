@@ -1,11 +1,12 @@
 import { customerObject } from "./customers.ts";
 import { priceObject } from "./prices.ts";
 import { productObject } from "./products.ts";
+import { subscriptionObject } from "./subscriptions.ts";
 import type { SyncedObject } from "./types.ts";
 
 // Every object type the sync mirrors, in backfill order. Adding one (README, "Add an object type"): a table in
 // src/db/stripe-schema.ts, a migration, a file in this folder, and a line here.
-export const registry: readonly SyncedObject<{ id: string }>[] = [customerObject, productObject, priceObject];
+export const registry: readonly SyncedObject<{ id: string }>[] = [customerObject, productObject, priceObject, subscriptionObject];
 
 const byObjectType = new Map(registry.map((entry) => [entry.objectType, entry]));
 const byEventType = new Map(registry.flatMap((entry) => entry.eventTypes.map((type) => [type, entry] as const)));
