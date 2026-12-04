@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { ConfigError } from "./lib/config.ts";
 import { log } from "./lib/log.ts";
+import { jobs } from "./routes/jobs.ts";
 import { webhook } from "./routes/webhook.ts";
 import { describeError } from "./sync/errors.ts";
 
@@ -21,5 +22,6 @@ app.onError((err, c) => {
 });
 
 app.route("/stripe", webhook);
+app.route("/jobs", jobs);
 
 export default app;
