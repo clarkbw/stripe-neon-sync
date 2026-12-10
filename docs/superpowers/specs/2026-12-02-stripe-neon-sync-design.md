@@ -89,6 +89,9 @@ Both are on by default. A dev deploy turns both off (env `TRIGGERS=off`).
 
 1. Read the raw body as text; verify with `stripe.webhooks.constructEventAsync(body, signature, STRIPE_WEBHOOK_SECRET)`.
    Missing or bad signature → 400.
+   A thin event notification (`object: "v2.core.event"`) is verified with `parseEventNotificationAsync` instead; its
+   `v1.<type>` names the snapshot type and `related_object.id` the object, which is all the worker needs. An unset
+   `STRIPE_WEBHOOK_SECRET` → 500, so Stripe keeps the event; nothing else requires it.
 2. Look up `event.type` in the registry. Not handled → 200, nothing stored, logged at debug.
 3. `INSERT INTO stripe.sync_events (id, type, object_type, object_id, source, status, attempts, next_attempt_at)
    VALUES (event.id, …, 'webhook', 'pending', 0, now()) ON CONFLICT (id) DO NOTHING`. `object_type` and
