@@ -38,9 +38,17 @@ function page(title: string, body: unknown) {
 </html>`;
 }
 
+// Stripe amounts are in the currency's minor unit: cents for USD, whole yen for JPY. Intl knows how many decimals
+// each currency has.
 export function formatAmount(unitAmount: number | null, currency: string): string {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: currency.toUpperCase() }).format((unitAmount ?? 0) / 100);
+  const format = new Intl.NumberFormat("en-US", { style: "currency", currency: currency.toUpperCase() });
+  const decimals = format.resolvedOptions().maximumFractionDigits ?? 2;
+  return format.format((unitAmount ?? 0) / 10 ** decimals);
 }
+
+// The prices the page offers, and so the only ones checkout accepts: active, recurring, on an active product.
+const offered = () =>
+  and(eq(prices.active, true), eq(prices.type, "recurring"), isNull(prices.deletedAt), eq(products.active, true), isNull(products.deletedAt));
 
 demo.get("/", async (c) => {
   if (!demoEnabled()) return c.notFound();
@@ -48,7 +56,7 @@ demo.get("/", async (c) => {
     .select({ id: prices.id, name: products.name, unitAmount: prices.unitAmount, currency: prices.currency, interval: prices.recurringInterval })
     .from(prices)
     .innerJoin(products, eq(products.id, prices.product))
-    .where(and(eq(prices.active, true), eq(prices.type, "recurring"), isNull(prices.deletedAt), eq(products.active, true), isNull(products.deletedAt)))
+    .where(offered())
     .orderBy(asc(prices.unitAmount));
   return c.html(
     page(
@@ -75,7 +83,8 @@ demo.post("/demo/checkout", async (c) => {
   const [known] = await db()
     .select({ id: prices.id })
     .from(prices)
-    .where(and(eq(prices.id, priceId), eq(prices.active, true), isNull(prices.deletedAt)));
+    .innerJoin(products, eq(products.id, prices.product))
+    .where(and(eq(prices.id, priceId), offered()));
   if (!known) return c.text("unknown price", 400);
   const base = config().publicBaseUrl ?? new URL(c.req.url).origin;
   const session = await stripe().checkout.sessions.create({
