@@ -45,20 +45,22 @@ export async function processEvent(id: string): Promise<void> {
   if (event) await runClaimed(event);
 }
 
-// The sweep trigger's path (spec §4.4). Rows claimed but not started stay `processing` and are reclaimed once stuck.
+// The sweep trigger's path (spec §4.4). It claims one event at a time, so an event it never reaches (time budget
+// spent, isolate gone) stays queued with its attempt count untouched.
 export async function sweepDue(opts: { limit?: number; budgetMs?: number } = {}): Promise<{ claimed: number; processed: number }> {
   const limit = opts.limit ?? 25;
   const budgetMs = opts.budgetMs ?? 10 * 60_000;
   const started = Date.now();
-  const due = await claimDue(limit);
   let processed = 0;
-  for (const event of due) {
+  while (processed < limit) {
     if (Date.now() - started > budgetMs) {
-      log.warn("sweep: time budget spent", { claimed: due.length, processed });
+      log.warn("sweep: time budget spent", { processed });
       break;
     }
+    const [event] = await claimDue(1);
+    if (!event) break;
     await runClaimed(event);
     processed++;
   }
-  return { claimed: due.length, processed };
+  return { claimed: processed, processed };
 }

@@ -123,10 +123,19 @@ describe("sweepDue", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("starts nothing once its time budget is spent; the claimed rows wait for the next sweep", async () => {
+  it("claims nothing once its time budget is spent, so waiting events lose no attempt", async () => {
     await record("evt_a");
     await record("evt_b");
-    expect(await sweepDue({ budgetMs: -1 })).toEqual({ claimed: 2, processed: 0 });
-    expect((await eventRow("evt_a")).status).toBe("processing");
+    expect(await sweepDue({ budgetMs: -1 })).toEqual({ claimed: 0, processed: 0 });
+    for (const id of ["evt_a", "evt_b"]) expect(await eventRow(id)).toMatchObject({ status: "pending", attempts: 0 });
+  });
+
+  it("claims one event at a time, up to its limit; the rest stay queued untouched", async () => {
+    server.use(stripeRoute("get", "/v1/customers/:id", customer()));
+    for (const id of ["evt_a", "evt_b", "evt_c"]) await record(id);
+    expect(await sweepDue({ limit: 2 })).toEqual({ claimed: 2, processed: 2 });
+    const rows = await db().select().from(syncEvents);
+    expect(rows.filter((r) => r.status === "done")).toHaveLength(2);
+    expect(rows.filter((r) => r.status === "pending" && r.attempts === 0)).toHaveLength(1);
   });
 });
