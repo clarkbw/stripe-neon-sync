@@ -1,10 +1,13 @@
+import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../../src/index.ts";
 import { customerObject } from "../../src/sync/objects/customers.ts";
 import { priceObject } from "../../src/sync/objects/prices.ts";
 import { productObject } from "../../src/sync/objects/products.ts";
 import { subscriptionObject } from "../../src/sync/objects/subscriptions.ts";
-import { formatAmount } from "../../src/routes/demo.ts";
+import { demo, formatAmount } from "../../src/routes/demo.ts";
+import { jobs } from "../../src/routes/jobs.ts";
+import { webhook } from "../../src/routes/webhook.ts";
 import { mirror, resetDb } from "../db.ts";
 import { customer, price, product, subscription } from "../fixtures.ts";
 import { calls, server, stripeError, stripeRoute } from "../msw.ts";
@@ -40,9 +43,12 @@ describe("when the demo is off", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("a disabled demo leaves the webhook and jobs alone", async () => {
+  it("a disabled demo leaves the webhook and jobs alone, even when it's mounted first", async () => {
+    // index.ts mounts the demo last; mounting it first is what would expose a catch-all middleware in it.
+    const demoFirst = new Hono().route("/", demo).route("/stripe", webhook).route("/jobs", jobs);
+    expect((await demoFirst.request("/stripe/webhook", { method: "POST", body: "{}" })).status).toBe(400);
+    expect((await demoFirst.request("/jobs/sweep", { method: "POST" })).status).toBe(401);
     expect((await app.request("/stripe/webhook", { method: "POST", body: "{}" })).status).toBe(400);
-    expect((await app.request("/jobs/sweep", { method: "POST" })).status).toBe(401);
   });
 });
 
