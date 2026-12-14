@@ -40,7 +40,13 @@ export function webhookSecret(): string {
   return secret;
 }
 
+// A secret key's mode is in its prefix: full-access sk_, restricted rk_ (what Stripe now mints by default), and
+// organization keys with _org_. Test-mode (sandbox) keys say _test_, live ones _live_.
+export function isTestKey(key: string): boolean {
+  return /^(sk|rk)_(org_)?test_/.test(key);
+}
+
 // Spec §7: the demo page creates real Checkout Sessions, so it needs DEMO=on and a test-mode secret key.
 export function demoEnabled(): boolean {
-  return process.env.DEMO === "on" && (process.env.STRIPE_SECRET_KEY ?? "").startsWith("sk_test_");
+  return process.env.DEMO === "on" && isTestKey(process.env.STRIPE_SECRET_KEY ?? "");
 }
