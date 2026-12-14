@@ -8,7 +8,8 @@ command -v stripe > /dev/null || { echo "Install the Stripe CLI: https://docs.st
 command -v neon > /dev/null || { echo "Install the Neon CLI: npm install -g neon" >&2; exit 1; }
 
 key=$(grep '^STRIPE_SECRET_KEY=' .env.local | cut -d= -f2- || true)
-[[ "$key" == sk_test_* ]] || { echo "Put a test-mode STRIPE_SECRET_KEY (sk_test_…) in .env.local first." >&2; exit 1; }
+# The same test as isTestKey() in src/lib/config.ts.
+[[ "$key" =~ ^(sk|rk)_(org_)?test_ ]] || { echo "Put a test-mode STRIPE_SECRET_KEY (sk_test_… or rk_test_…) in .env.local first." >&2; exit 1; }
 # The CLI listens to the account this key belongs to, which is the account the worker reads from. Without it the
 # CLI uses its own login, often another account or sandbox, and every fetch would answer 404.
 export STRIPE_API_KEY="$key"

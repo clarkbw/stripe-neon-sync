@@ -26,8 +26,14 @@ describe("seed", () => {
     expect(await seed()).toEqual([]);
   });
 
-  it("refuses a live key before calling Stripe", async () => {
-    vi.stubEnv("STRIPE_SECRET_KEY", "sk_live_dummy");
+  it("runs with a restricted test-mode key", async () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "rk_test_dummy");
+    server.use(stripeRoute("get", "/v1/prices", list([price({ lookup_key: PLANS[0]!.lookupKey }), price({ lookup_key: PLANS[1]!.lookupKey })])));
+    expect(await seed()).toEqual([]);
+  });
+
+  it.each(["sk_live_dummy", "rk_live_dummy"])("refuses a live key (%s) before calling Stripe", async (key) => {
+    vi.stubEnv("STRIPE_SECRET_KEY", key);
     await expect(seed()).rejects.toThrow(/test-mode/);
     expect(calls).toHaveLength(0);
   });

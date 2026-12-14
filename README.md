@@ -57,7 +57,8 @@ cp .env.example .env.local && chmod 600 .env.local
 scripts/neon-env.sh dev          # adds the dev branch's DATABASE_URL to .env.local
 ```
 
-Put a test-mode secret key (`sk_test_…`) in `.env.local` as `STRIPE_SECRET_KEY`, then:
+Put a test-mode key in `.env.local` as `STRIPE_SECRET_KEY`: the sandbox's `sk_test_…` key, or a restricted
+`rk_test_…` key with the permissions in [Stripe keys](#stripe-keys). Then:
 
 ```sh
 npm run db:migrate:dev   # create the stripe schema on dev
@@ -72,7 +73,27 @@ npm run seed             # two test-mode plans; their webhooks bring them into N
 
 Open http://localhost:8787, subscribe with card `4242 4242 4242 4242`, and watch the customer, subscription and items
 appear. If the account already had prices before `npm run dev` started, `npm run backfill` brings those in. To fire
-events by hand, use the same key: `STRIPE_API_KEY=sk_test_… stripe trigger customer.subscription.created`.
+events by hand, use the same key: `STRIPE_API_KEY=<your test key> stripe trigger customer.subscription.created`.
+
+## Stripe keys
+
+The key's mode is in its prefix: `sk_test_` / `rk_test_` (sandbox) or `sk_live_` / `rk_live_` (live). `sk_` keys have
+full access; `rk_` keys are restricted to the permissions you pick, which is what Stripe now creates by default.
+The demo, `npm run seed` and `npm run dev` accept only test-mode keys, and refuse a live one.
+
+What each part of the template calls, as permissions in the Dashboard's "Create secret key" flow
+([reference](https://docs.stripe.com/keys/permissions-reference)):
+
+| Used by | Permissions |
+|---|---|
+| The sync: webhook worker, sweep, reconcile, backfill | Read: `customer_read`, `product_read`, `plan_read` (prices), `subscription_read`, `event_read` |
+| `npm run seed` | Write: `product_write`, `plan_write` |
+| The demo page | Write: `checkout_session_write` |
+
+In production, give the function a restricted live key with only the sync's read permissions: it never writes to
+Stripe. For local development, the sandbox's own `sk_test_` key is simplest. `stripe listen` and `stripe trigger`
+run as that key (`npm run dev` passes it as `STRIPE_API_KEY`), and `stripe trigger` creates customers, payment
+methods and subscriptions. If they refuse a restricted key, use the `sk_test_` key.
 
 ## Use it in your app
 
@@ -108,7 +129,7 @@ Invoices, say:
 
 ```sh
 DATABASE_URL_UNPOOLED=$(neon connection-string main) node scripts/migrate.ts --any-branch
-cp .env.example .env.deploy-main && chmod 600 .env.deploy-main   # live keys; DEMO left empty
+cp .env.example .env.deploy-main && chmod 600 .env.deploy-main   # a read-only rk_live_ key (Stripe keys); DEMO left empty
 neon deploy --config neon.ts --branch main --env .env.deploy-main --no-env-pull -y
 neon functions get app --branch main     # the invocation URL
 ```

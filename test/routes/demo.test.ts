@@ -33,9 +33,9 @@ describe("when the demo is off", () => {
     expect((await app.request(path, init)).status).toBe(404);
   });
 
-  it.each(ROUTES)("%s is 404 with a live key, even with DEMO=on", async (path, init) => {
+  it.each(ROUTES.flatMap(([path, init]) => ["sk_live_dummy", "rk_live_dummy"].map((key) => [path, init, key] as const)))("%s is 404 with a live key (%s), even with DEMO=on", async (path, init, key) => {
     vi.stubEnv("DEMO", "on");
-    vi.stubEnv("STRIPE_SECRET_KEY", "sk_live_dummy");
+    vi.stubEnv("STRIPE_SECRET_KEY", key);
     expect((await app.request(path, init)).status).toBe(404);
     expect(calls).toHaveLength(0);
   });
@@ -71,6 +71,12 @@ describe("GET /", () => {
     const body = await (await app.request("/")).text();
     expect(body).not.toContain("<script>alert(1)");
     expect(body).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+  });
+
+  it("opens with a restricted test-mode key", async () => {
+    vi.stubEnv("DEMO", "on");
+    vi.stubEnv("STRIPE_SECRET_KEY", "rk_test_dummy");
+    expect((await app.request("/")).status).toBe(200);
   });
 
   it("says how to get plans when there are none", async () => {
