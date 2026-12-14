@@ -178,7 +178,7 @@ npm run typecheck
 ```
 
 CI does the same against an expiring child of `test`, given the secret `NEON_API_KEY` and the variable
-`NEON_PROJECT_ID`.
+`NEON_PROJECT_ID`. Pull requests from forks don't get the secret, so they run the typecheck and skip the tests.
 
 ## Costs and limits
 

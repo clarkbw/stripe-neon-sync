@@ -1,6 +1,7 @@
 name: CI
-# Typecheck, then the tests against an expiring child of the Neon branch `test`, which the workflow migrates first.
-# Needs the repository secret NEON_API_KEY and the variable NEON_PROJECT_ID.
+# Typecheck on every push and pull request. Then the tests, against an expiring child of the Neon branch `test`, which
+# the workflow migrates first. They need the repository secret NEON_API_KEY and the variable NEON_PROJECT_ID, which
+# GitHub never gives a pull request from a fork, so for those the test job is skipped rather than failed.
 on:
   push:
     branches: [main]
@@ -9,7 +10,20 @@ on:
 permissions:
   contents: read
 jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
   test:
+    needs: typecheck
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # The Free plan caps a project at 10 branches: one test branch at a time, and expires_at cleans up after a crash.
@@ -23,7 +37,6 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
       - run: npm install -g neon@9.6.0
       - name: An hour's life for the test branch
         run: echo "EXPIRES_AT=$(date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
