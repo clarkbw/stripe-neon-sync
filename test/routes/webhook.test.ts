@@ -134,3 +134,33 @@ describe("POST /stripe/webhook with thin events", () => {
     expect(await eventCount()).toBe(0);
   });
 });
+
+describe("POST /stripe/webhook under a burst", () => {
+  it("runs at most 3 syncs at once, so a new webhook still gets a connection and answers quickly", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    server.use(
+      stripeRoute("get", "/v1/customers/:id", async (request) => {
+        inFlight++;
+        peak = Math.max(peak, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        inFlight--;
+        return customer({ id: new URL(request.url).pathname.split("/").pop()! });
+      }),
+    );
+    for (let i = 0; i < 10; i++) {
+      const body = payload(event("customer.updated", { id: `cus_${i}`, object: "customer" }, { id: `evt_burst_${i}` }));
+      expect((await post(body, await signedWebhook(body))).status).toBe(200);
+    }
+    // Ten syncs are now waiting on a slow Stripe. One more webhook arrives.
+    const late = payload(event("customer.updated", { id: "cus_late", object: "customer" }, { id: "evt_late" }));
+    const signature = await signedWebhook(late);
+    const started = Date.now();
+    expect((await post(late, signature)).status).toBe(200);
+    expect(Date.now() - started).toBeLessThan(1000);
+    await settle();
+    expect(peak).toBeLessThanOrEqual(3);
+    expect(await eventCount()).toBe(11);
+    expect(await db().select().from(customers)).toHaveLength(11);
+  }, 30_000);
+});
