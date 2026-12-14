@@ -1,6 +1,7 @@
 import { db } from "../db/client.ts";
 import { log } from "../lib/log.ts";
 import { delayAfterFailure, MAX_ATTEMPTS } from "./backoff.ts";
+import { dbNow } from "./clock.ts";
 import { classify, describeError, PermanentError } from "./errors.ts";
 import { lockObject } from "./lock.ts";
 import { entryForObjectType } from "./objects/index.ts";
@@ -14,7 +15,7 @@ export async function syncObject(objectType: string, objectId: string, eventId: 
   if (!entry) throw new PermanentError(`no registry entry for object type ${objectType}`);
   await db().transaction(async (tx) => {
     await lockObject(tx, objectId);
-    const fetchedAt = new Date();
+    const fetchedAt = await dbNow(tx);
     const object = await entry.fetch(objectId);
     if (isDeleted(object)) await entry.markDeleted(tx, objectId, fetchedAt, eventId);
     else await entry.upsert(tx, object, fetchedAt, eventId);

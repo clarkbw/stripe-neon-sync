@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
-import { db } from "../../src/db/client.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { db, getPool } from "../../src/db/client.ts";
 import { customers, syncEvents } from "../../src/db/stripe-schema.ts";
 import { customerObject } from "../../src/sync/objects/customers.ts";
 import { recordEvent } from "../../src/sync/outbox.ts";
@@ -109,6 +109,24 @@ describe("processEvent", () => {
     expect(row.status).toBe("dead");
     expect(row.lastError).toContain("no registry entry");
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("synced_at", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("comes from the database's clock, not the app's", async () => {
+    server.use(stripeRoute("get", "/v1/customers/:id", customer()));
+    await record();
+    // An isolate whose clock runs a day fast.
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 86_400_000 });
+    await processEvent("evt_1");
+    vi.useRealTimers();
+    const { rows } = await getPool().query<{ now: Date }>("select now()");
+    const skew = Math.abs((await customerRow())!.syncedAt.getTime() - rows[0]!.now.getTime());
+    expect(skew).toBeLessThan(60_000);
   });
 });
 
