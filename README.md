@@ -111,9 +111,16 @@ where c.metadata->>'user_id' = $1
 
 Set `metadata.user_id` when you create the Stripe customer (or keep a `stripe_customer_id` column on your users).
 
-To bring the sync into an existing Neon Function app, copy `src/sync/`, `src/db/stripe-schema.ts`,
-`src/background.ts`, `src/lib/` and `drizzle/`; mount `webhook` and `jobs` from `src/routes/`; add the two triggers
-from `neon.ts`. Your app's own tables stay in `public`.
+To bring the sync into an existing Neon Function app:
+
+1. Copy `src/sync/`, `src/db/stripe-schema.ts`, `src/background.ts` and `src/lib/`.
+2. Mount `webhook` and `jobs` from `src/routes/`, and add the two triggers from `neon.ts`.
+3. Create the `stripe` schema with your app's own migrations, not by copying `drizzle/` (that would replace your
+   migration journal):
+   - with drizzle-kit, add `src/db/stripe-schema.ts` to `schema` in your `drizzle.config.ts` and run `drizzle-kit generate`;
+   - otherwise, apply `drizzle/0000_stripe_baseline.sql` as your next migration.
+
+Your app's own tables stay in `public`.
 
 ## Add an object type
 
@@ -129,7 +136,7 @@ Invoices, say:
 
 ```sh
 DATABASE_URL_UNPOOLED=$(neon connection-string main) node scripts/migrate.ts --any-branch
-cp .env.example .env.deploy-main && chmod 600 .env.deploy-main   # a read-only rk_live_ key (Stripe keys); DEMO left empty
+cp .env.example .env.deploy-main && chmod 600 .env.deploy-main   # then: a read-only rk_live_ key (Stripe keys), and DEMO= (empty)
 neon deploy --config neon.ts --branch main --env .env.deploy-main --no-env-pull -y
 neon functions get app --branch main     # the invocation URL
 ```
