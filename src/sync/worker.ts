@@ -1,6 +1,7 @@
 import { db } from "../db/client.ts";
 import { log } from "../lib/log.ts";
 import { delayAfterFailure, MAX_ATTEMPTS } from "./backoff.ts";
+import { dbNow } from "./clock.ts";
 import { classify, describeError, PermanentError } from "./errors.ts";
 import { lockObject } from "./lock.ts";
 import { entryForObjectType } from "./objects/index.ts";
@@ -14,7 +15,7 @@ export async function syncObject(objectType: string, objectId: string, eventId: 
   if (!entry) throw new PermanentError(`no registry entry for object type ${objectType}`);
   await db().transaction(async (tx) => {
     await lockObject(tx, objectId);
-    const fetchedAt = new Date();
+    const fetchedAt = await dbNow(tx);
     const object = await entry.fetch(objectId);
     if (isDeleted(object)) await entry.markDeleted(tx, objectId, fetchedAt, eventId);
     else await entry.upsert(tx, object, fetchedAt, eventId);
@@ -45,20 +46,22 @@ export async function processEvent(id: string): Promise<void> {
   if (event) await runClaimed(event);
 }
 
-// The sweep trigger's path (spec §4.4). Rows claimed but not started stay `processing` and are reclaimed once stuck.
+// The sweep trigger's path (spec §4.4). It claims one event at a time, so an event it never reaches (time budget
+// spent, isolate gone) stays queued with its attempt count untouched.
 export async function sweepDue(opts: { limit?: number; budgetMs?: number } = {}): Promise<{ claimed: number; processed: number }> {
   const limit = opts.limit ?? 25;
   const budgetMs = opts.budgetMs ?? 10 * 60_000;
   const started = Date.now();
-  const due = await claimDue(limit);
   let processed = 0;
-  for (const event of due) {
+  while (processed < limit) {
     if (Date.now() - started > budgetMs) {
-      log.warn("sweep: time budget spent", { claimed: due.length, processed });
+      log.warn("sweep: time budget spent", { processed });
       break;
     }
+    const [event] = await claimDue(1);
+    if (!event) break;
     await runClaimed(event);
     processed++;
   }
-  return { claimed: due.length, processed };
+  return { claimed: processed, processed };
 }

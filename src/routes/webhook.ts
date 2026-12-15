@@ -5,6 +5,7 @@ import { webhookSecret } from "../lib/config.ts";
 import { log } from "../lib/log.ts";
 import { objectRef } from "../sync/objects/index.ts";
 import { at } from "../sync/objects/shared.ts";
+import { backgroundSyncs } from "../sync/limit.ts";
 import { recordEvent } from "../sync/outbox.ts";
 import { cryptoProvider, stripe } from "../sync/stripe.ts";
 import { processEvent } from "../sync/worker.ts";
@@ -61,6 +62,6 @@ webhook.post("/webhook", async (c) => {
   // Only the event's identity and the object's ID are kept: the worker reads the object from Stripe (spec §4.2).
   // A failed insert throws, and the 500 makes Stripe deliver again.
   const isNew = await recordEvent({ id: event.id, type: event.type, ...ref, source: "webhook", created: event.created });
-  if (isNew) background(`event ${event.id}`, () => processEvent(event.id));
+  if (isNew) background(`event ${event.id}`, () => backgroundSyncs.run(() => processEvent(event.id)));
   return c.json({ received: true });
 });

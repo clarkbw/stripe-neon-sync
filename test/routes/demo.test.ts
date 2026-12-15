@@ -1,10 +1,13 @@
+import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../../src/index.ts";
 import { customerObject } from "../../src/sync/objects/customers.ts";
 import { priceObject } from "../../src/sync/objects/prices.ts";
 import { productObject } from "../../src/sync/objects/products.ts";
 import { subscriptionObject } from "../../src/sync/objects/subscriptions.ts";
-import { formatAmount } from "../../src/routes/demo.ts";
+import { demo, formatAmount } from "../../src/routes/demo.ts";
+import { jobs } from "../../src/routes/jobs.ts";
+import { webhook } from "../../src/routes/webhook.ts";
 import { mirror, resetDb } from "../db.ts";
 import { customer, price, product, subscription } from "../fixtures.ts";
 import { calls, server, stripeError, stripeRoute } from "../msw.ts";
@@ -40,9 +43,12 @@ describe("when the demo is off", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("a disabled demo leaves the webhook and jobs alone", async () => {
+  it("a disabled demo leaves the webhook and jobs alone, even when it's mounted first", async () => {
+    // index.ts mounts the demo last; mounting it first is what would expose a catch-all middleware in it.
+    const demoFirst = new Hono().route("/", demo).route("/stripe", webhook).route("/jobs", jobs);
+    expect((await demoFirst.request("/stripe/webhook", { method: "POST", body: "{}" })).status).toBe(400);
+    expect((await demoFirst.request("/jobs/sweep", { method: "POST" })).status).toBe(401);
     expect((await app.request("/stripe/webhook", { method: "POST", body: "{}" })).status).toBe(400);
-    expect((await app.request("/jobs/sweep", { method: "POST" })).status).toBe(401);
   });
 });
 
@@ -92,8 +98,25 @@ describe("POST /demo/checkout", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("refuses a one-time price, which the page doesn't offer", async () => {
+    on();
+    await mirror(productObject, product());
+    await mirror(priceObject, price({ id: "price_once", type: "one_time", recurring: null }));
+    expect((await checkout("price_once")).status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("refuses a price whose product is archived", async () => {
+    on();
+    await mirror(productObject, product({ active: false }));
+    await mirror(priceObject, price());
+    expect((await checkout("price_test1")).status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
   it("creates a subscription Checkout Session and redirects to it", async () => {
     on();
+    await mirror(productObject, product());
     await mirror(priceObject, price());
     server.use(stripeRoute("post", "/v1/checkout/sessions", { id: "cs_test1", object: "checkout.session", url: "https://checkout.stripe.com/c/pay/cs_test1" }));
     const res = await checkout("price_test1");
@@ -108,6 +131,7 @@ describe("POST /demo/checkout", () => {
   it("uses PUBLIC_BASE_URL for the return URLs when it's set", async () => {
     on();
     vi.stubEnv("PUBLIC_BASE_URL", "https://sync.example.com/");
+    await mirror(productObject, product());
     await mirror(priceObject, price());
     server.use(stripeRoute("post", "/v1/checkout/sessions", { id: "cs_test1", object: "checkout.session", url: "https://checkout.stripe.com/x" }));
     await checkout("price_test1");
@@ -147,5 +171,10 @@ describe("formatAmount", () => {
   it("formats minor units in the price's currency", () => {
     expect(formatAmount(900, "usd")).toBe("$9.00");
     expect(formatAmount(1500, "eur")).toBe("€15.00");
+  });
+
+  it("knows a zero-decimal currency's minor unit is the whole unit", () => {
+    expect(formatAmount(500, "jpy")).toBe("¥500");
+    expect(formatAmount(12000, "krw")).toBe("₩12,000");
   });
 });

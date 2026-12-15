@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
-import { db } from "../../src/db/client.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { db, getPool } from "../../src/db/client.ts";
 import { customers, syncEvents } from "../../src/db/stripe-schema.ts";
 import { customerObject } from "../../src/sync/objects/customers.ts";
 import { recordEvent } from "../../src/sync/outbox.ts";
@@ -112,6 +112,24 @@ describe("processEvent", () => {
   });
 });
 
+describe("synced_at", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("comes from the database's clock, not the app's", async () => {
+    server.use(stripeRoute("get", "/v1/customers/:id", customer()));
+    await record();
+    // An isolate whose clock runs a day fast.
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 86_400_000 });
+    await processEvent("evt_1");
+    vi.useRealTimers();
+    const { rows } = await getPool().query<{ now: Date }>("select now()");
+    const skew = Math.abs((await customerRow())!.syncedAt.getTime() - rows[0]!.now.getTime());
+    expect(skew).toBeLessThan(60_000);
+  });
+});
+
 describe("sweepDue", () => {
   it("abandons an event claimed more than eight times without finishing", async () => {
     await record();
@@ -123,10 +141,19 @@ describe("sweepDue", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("starts nothing once its time budget is spent; the claimed rows wait for the next sweep", async () => {
+  it("claims nothing once its time budget is spent, so waiting events lose no attempt", async () => {
     await record("evt_a");
     await record("evt_b");
-    expect(await sweepDue({ budgetMs: -1 })).toEqual({ claimed: 2, processed: 0 });
-    expect((await eventRow("evt_a")).status).toBe("processing");
+    expect(await sweepDue({ budgetMs: -1 })).toEqual({ claimed: 0, processed: 0 });
+    for (const id of ["evt_a", "evt_b"]) expect(await eventRow(id)).toMatchObject({ status: "pending", attempts: 0 });
+  });
+
+  it("claims one event at a time, up to its limit; the rest stay queued untouched", async () => {
+    server.use(stripeRoute("get", "/v1/customers/:id", customer()));
+    for (const id of ["evt_a", "evt_b", "evt_c"]) await record(id);
+    expect(await sweepDue({ limit: 2 })).toEqual({ claimed: 2, processed: 2 });
+    const rows = await db().select().from(syncEvents);
+    expect(rows.filter((r) => r.status === "done")).toHaveLength(2);
+    expect(rows.filter((r) => r.status === "pending" && r.attempts === 0)).toHaveLength(1);
   });
 });

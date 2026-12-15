@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
-import { db } from "../../src/db/client.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { db, getPool } from "../../src/db/client.ts";
 import { customers, prices, products, subscriptionItems, subscriptions } from "../../src/db/stripe-schema.ts";
 import { backfill } from "../../src/sync/backfill.ts";
 import { customerObject } from "../../src/sync/objects/customers.ts";
@@ -51,5 +51,18 @@ describe("backfill", () => {
       ["price", 1],
       ["subscription", 1],
     ]);
+  });
+
+  it("stamps each page with the database's clock, not the app's", async () => {
+    stripeHas();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 86_400_000 });
+    try {
+      await backfill();
+    } finally {
+      vi.useRealTimers();
+    }
+    const { rows } = await getPool().query<{ now: Date }>("select now()");
+    const [row] = await db().select().from(customers).where(eq(customers.id, "cus_a"));
+    expect(Math.abs(row!.syncedAt.getTime() - rows[0]!.now.getTime())).toBeLessThan(60_000);
   });
 });

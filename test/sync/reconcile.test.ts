@@ -58,6 +58,20 @@ describe("reconcile", () => {
     expect(await readCursor()).toEqual(NOW);
   });
 
+  it("a listing that fails on a later page records the earlier pages and leaves the cursor alone", async () => {
+    server.use(
+      stripeRoute("get", "/v1/events", (request) =>
+        new URL(request.url).searchParams.has("starting_after")
+          ? stripeError(500, "api_error")
+          : list([event("customer.updated", cus, { id: "evt_page1", created: NOW_S - 600 })], true),
+      ),
+    );
+    await expect(reconcile({ now: NOW })).rejects.toThrow();
+    expect(await eventRow("evt_page1")).toMatchObject({ source: "reconcile", status: "pending" });
+    expect(await readCursor()).toBeNull();
+    expect(calls.filter((c) => c.path === "/v1/events")).toHaveLength(2);
+  });
+
   it("leaves recorded events for the sweep once its time budget is spent", async () => {
     stripeHas(event("customer.updated", cus, { id: "evt_missed", created: NOW_S - 600 }));
     expect(await reconcile({ now: NOW, budgetMs: -1 })).toMatchObject({ recorded: 1, processed: 0 });

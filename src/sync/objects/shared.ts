@@ -1,6 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { log } from "../../lib/log.ts";
+import { dbNow } from "../clock.ts";
 import { isResourceMissing } from "../errors.ts";
 import type { Deleted, Page } from "./types.ts";
 
@@ -26,13 +27,13 @@ export async function fetchOrDeleted<T>(id: string, retrieve: () => Promise<T | 
   }
 }
 
-// Walks a Stripe list endpoint page by page, noting when each page was requested.
+// Walks a Stripe list endpoint page by page, noting (by the database's clock) when each page was requested.
 export async function* pages<T extends { id: string }>(
   fetchPage: (startingAfter: string | undefined) => Promise<{ data: T[]; has_more: boolean }>,
 ): AsyncIterable<Page<T>> {
   let startingAfter: string | undefined;
   for (;;) {
-    const fetchedAt = new Date();
+    const fetchedAt = await dbNow();
     const page = await fetchPage(startingAfter);
     yield { fetchedAt, data: page.data };
     if (!page.has_more || page.data.length === 0) return;

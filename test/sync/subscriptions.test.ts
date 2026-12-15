@@ -50,6 +50,20 @@ describe("subscriptions", () => {
     expect(calls[1]!.query.get("subscription")).toBe("sub_test1");
   });
 
+  it("pages through subscription items until there are none left", async () => {
+    server.use(
+      stripeRoute("get", "/v1/subscriptions/:id", subscription({}, [si("si_a")], true)),
+      stripeRoute("get", "/v1/subscription_items", (request) =>
+        new URL(request.url).searchParams.get("starting_after") === "si_b" ? list([si("si_c")]) : list([si("si_a"), si("si_b")], true),
+      ),
+    );
+    const fetched = (await subscriptionObject.fetch("sub_test1")) as Stripe.Subscription;
+    expect(fetched.items.data.map((i) => i.id)).toEqual(["si_a", "si_b", "si_c"]);
+    const itemCalls = calls.filter((c) => c.path === "/v1/subscription_items");
+    expect(itemCalls).toHaveLength(2);
+    expect(itemCalls[1]!.query.get("starting_after")).toBe("si_b");
+  });
+
   it("replaces the item set exactly: items no longer on the subscription are soft-deleted", async () => {
     await mirror(subscriptionObject, subscription({}, [si("si_a"), si("si_old")]), T1);
     await mirror(subscriptionObject, subscription({}, [si("si_a"), si("si_b")]), T2);
