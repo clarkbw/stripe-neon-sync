@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db, getPool } from "../../src/db/client.ts";
-import { customers, prices, products, subscriptionItems, subscriptions } from "../../src/db/stripe-schema.ts";
+import { customers, prices, products, subscriptionItems, subscriptions } from "../../src/sync/schema.ts";
 import { backfill } from "../../src/sync/backfill.ts";
 import { customerObject } from "../../src/sync/objects/customers.ts";
 import { mirror, resetDb } from "../db.ts";

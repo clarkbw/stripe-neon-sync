@@ -2,7 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import type Stripe from "stripe";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "../../src/db/client.ts";
-import { subscriptionItems, subscriptions } from "../../src/db/stripe-schema.ts";
+import { subscriptionItems, subscriptions } from "../../src/sync/schema.ts";
 import { objectRef, registry } from "../../src/sync/objects/index.ts";
 import { subscriptionObject } from "../../src/sync/objects/subscriptions.ts";
 import { mirror, resetDb } from "../db.ts";

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { db } from "../db/client.ts";
+import { db } from "./host.ts";
 import type { Tx } from "./objects/types.ts";
 
 // synced_at decides which read wins (spec §4.7), so every read is stamped by one clock, Postgres's, rather than each

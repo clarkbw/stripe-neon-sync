@@ -2,7 +2,7 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { html, raw } from "hono/html";
 import { db } from "../db/client.ts";
-import { customers, prices, products, subscriptionItems, subscriptions } from "../db/stripe-schema.ts";
+import { customers, prices, products, subscriptionItems, subscriptions } from "../sync/schema.ts";
 import { config, demoEnabled } from "../lib/config.ts";
 import { isResourceMissing } from "../sync/errors.ts";
 import { idOf } from "../sync/objects/shared.ts";

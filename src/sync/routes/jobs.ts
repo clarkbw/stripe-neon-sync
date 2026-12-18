@@ -1,7 +1,7 @@
 import { parseTriggerDelivery } from "@neon/functions/triggers";
 import { Hono } from "hono";
-import { reconcile } from "../sync/reconcile.ts";
-import { sweepDue } from "../sync/worker.ts";
+import { reconcile } from "../reconcile.ts";
+import { sweepDue } from "../worker.ts";
 
 // Spec §8. Neon strips client-supplied X-Neon-* headers at its edge, so the header's presence proves a trigger
 // delivery; parseTriggerDelivery checks the body matches it. A thrown error answers 500 and Neon delivers again.

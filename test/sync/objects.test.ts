@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import type Stripe from "stripe";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../../src/db/client.ts";
-import { customers, prices } from "../../src/db/stripe-schema.ts";
+import { customers, prices } from "../../src/sync/schema.ts";
 import { customerObject } from "../../src/sync/objects/customers.ts";
 import { entryForObjectType, handledEventTypes, objectRef } from "../../src/sync/objects/index.ts";
 import { priceObject } from "../../src/sync/objects/prices.ts";

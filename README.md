@@ -113,11 +113,13 @@ Set `metadata.user_id` when you create the Stripe customer (or keep a `stripe_cu
 
 To bring the sync into an existing Neon Function app:
 
-1. Copy `src/sync/`, `src/db/stripe-schema.ts`, `src/background.ts` and `src/lib/`.
-2. Mount `webhook` and `jobs` from `src/routes/`, and add the two triggers from `neon.ts`.
+1. Copy `src/sync/` into your app, and edit `src/sync/host.ts` to export your app's `db()`, `log`, `background()`
+   and Stripe settings. Nothing else in `src/sync/` imports from outside it.
+2. Mount `webhook` (`src/sync/routes/webhook.ts`) at `/stripe` and `jobs` (`src/sync/routes/jobs.ts`) wherever your
+   jobs live, and add the two triggers from `neon.ts` with those paths.
 3. Create the `stripe` schema with your app's own migrations, not by copying `drizzle/` (that would replace your
    migration journal):
-   - with drizzle-kit, add `src/db/stripe-schema.ts` to `schema` in your `drizzle.config.ts` and run `drizzle-kit generate`;
+   - with drizzle-kit, add `src/sync/schema.ts` to `schema` in your `drizzle.config.ts` and run `drizzle-kit generate`;
    - otherwise, apply `drizzle/0000_stripe_baseline.sql` as your next migration.
 
 Your app's own tables stay in `public`.
@@ -126,7 +128,7 @@ Your app's own tables stay in `public`.
 
 Invoices, say:
 
-1. A table in `src/db/stripe-schema.ts` with typed columns and `...mirrored()`; `npm run db:generate`.
+1. A table in `src/sync/schema.ts` with typed columns and `...mirrored()`; `npm run db:generate`.
 2. `src/sync/objects/invoices.ts`: a `SyncedObject<Stripe.Invoice>` with its `eventTypes`, `fetch`, `listPages`,
    `upsert` and `markDeleted` (copy `prices.ts`).
 3. Add it to `registry` in `src/sync/objects/index.ts`.
