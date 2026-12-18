@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "../../src/db/client.ts";
-import { syncEvents } from "../../src/db/stripe-schema.ts";
+import { syncEvents } from "../../src/sync/schema.ts";
 import { delayAfterFailure, MAX_ATTEMPTS } from "../../src/sync/backoff.ts";
 import {
   claimDue,

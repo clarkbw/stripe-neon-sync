@@ -1,5 +1,5 @@
-import { db } from "../db/client.ts";
-import { log } from "../lib/log.ts";
+import { db } from "./host.ts";
+import { log } from "./host.ts";
 import { delayAfterFailure, MAX_ATTEMPTS } from "./backoff.ts";
 import { dbNow } from "./clock.ts";
 import { classify, describeError, PermanentError } from "./errors.ts";

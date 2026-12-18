@@ -1,4 +1,4 @@
-import { db } from "../db/client.ts";
+import { db } from "./host.ts";
 import { lockObject } from "./lock.ts";
 import { registry } from "./objects/index.ts";
 

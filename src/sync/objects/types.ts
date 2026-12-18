@@ -1,4 +1,4 @@
-import type { db } from "../../db/client.ts";
+import type { db } from "../host.ts";
 
 export type Db = ReturnType<typeof db>;
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];

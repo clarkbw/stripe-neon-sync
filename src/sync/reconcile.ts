@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
-import { db } from "../db/client.ts";
-import { syncState } from "../db/stripe-schema.ts";
+import { db } from "./host.ts";
+import { syncState } from "./schema.ts";
 import { handledEventTypes, objectRef } from "./objects/index.ts";
 import { at } from "./objects/shared.ts";
 import { recordEvent } from "./outbox.ts";

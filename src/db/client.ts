@@ -1,7 +1,7 @@
 import { attachDatabasePool } from "@neon/functions";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
-import * as schema from "./stripe-schema.ts";
+import * as schema from "../sync/schema.ts";
 
 // pg 8.x warns about sslmode=require on stderr, and Neon logs stderr as ERROR, so say what we mean.
 export function connectionString(raw: string): string {

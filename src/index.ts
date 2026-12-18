@@ -3,8 +3,8 @@ import { HTTPException } from "hono/http-exception";
 import { ConfigError } from "./lib/config.ts";
 import { log } from "./lib/log.ts";
 import { demo } from "./routes/demo.ts";
-import { jobs } from "./routes/jobs.ts";
-import { webhook } from "./routes/webhook.ts";
+import { jobs } from "./sync/routes/jobs.ts";
+import { webhook } from "./sync/routes/webhook.ts";
 import { describeError } from "./sync/errors.ts";
 
 export const app = new Hono();

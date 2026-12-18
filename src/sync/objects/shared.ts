@@ -1,6 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
-import { log } from "../../lib/log.ts";
+import { log } from "../host.ts";
 import { dbNow } from "../clock.ts";
 import { isResourceMissing } from "../errors.ts";
 import type { Deleted, Page } from "./types.ts";

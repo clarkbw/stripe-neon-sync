@@ -1,13 +1,13 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import { db } from "../../src/db/client.ts";
-import { syncEvents } from "../../src/db/stripe-schema.ts";
-import { recordEvent } from "../../src/sync/outbox.ts";
-import { readCursor } from "../../src/sync/reconcile.ts";
-import { resetDb } from "../db.ts";
-import { customer, list, T0 } from "../fixtures.ts";
-import { server, stripeError, stripeRoute } from "../msw.ts";
-import { delivery, trigger } from "../triggers.ts";
+import { db } from "../../../src/db/client.ts";
+import { syncEvents } from "../../../src/sync/schema.ts";
+import { recordEvent } from "../../../src/sync/outbox.ts";
+import { readCursor } from "../../../src/sync/reconcile.ts";
+import { resetDb } from "../../db.ts";
+import { customer, list, T0 } from "../../fixtures.ts";
+import { server, stripeError, stripeRoute } from "../../msw.ts";
+import { delivery, trigger } from "../../triggers.ts";
 
 beforeEach(resetDb);
 

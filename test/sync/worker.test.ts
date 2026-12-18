@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db, getPool } from "../../src/db/client.ts";
-import { customers, syncEvents } from "../../src/db/stripe-schema.ts";
+import { customers, syncEvents } from "../../src/sync/schema.ts";
 import { customerObject } from "../../src/sync/objects/customers.ts";
 import { recordEvent } from "../../src/sync/outbox.ts";
 import { processEvent, sweepDue } from "../../src/sync/worker.ts";

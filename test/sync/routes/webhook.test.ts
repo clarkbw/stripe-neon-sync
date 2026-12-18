@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { db } from "../../src/db/client.ts";
-import { customers, syncEvents } from "../../src/db/stripe-schema.ts";
-import { app } from "../../src/index.ts";
-import { settle } from "../background.ts";
-import { resetDb } from "../db.ts";
-import { customer, event, signedWebhook, thinEvent } from "../fixtures.ts";
-import { calls, server, stripeRoute } from "../msw.ts";
-import { failPoolCheckouts } from "../pool.ts";
+import { db } from "../../../src/db/client.ts";
+import { customers, syncEvents } from "../../../src/sync/schema.ts";
+import { app } from "../../../src/index.ts";
+import { settle } from "../../background.ts";
+import { resetDb } from "../../db.ts";
+import { customer, event, signedWebhook, thinEvent } from "../../fixtures.ts";
+import { calls, server, stripeRoute } from "../../msw.ts";
+import { failPoolCheckouts } from "../../pool.ts";
 
 beforeEach(resetDb);
 

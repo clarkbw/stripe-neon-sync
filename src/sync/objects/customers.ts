@@ -1,6 +1,6 @@
 import { and, eq, lt } from "drizzle-orm";
 import type Stripe from "stripe";
-import { customers } from "../../db/stripe-schema.ts";
+import { customers } from "../schema.ts";
 import { stripe } from "../stripe.ts";
 import { at, fetchOrDeleted, newer, pages } from "./shared.ts";
 import type { SyncedObject } from "./types.ts";

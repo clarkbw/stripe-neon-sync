@@ -8,7 +8,7 @@ import {
   subscriptions,
   syncEvents,
   syncState,
-} from "../src/db/stripe-schema.ts";
+} from "../src/sync/schema.ts";
 import type { SyncedObject } from "../src/sync/objects/types.ts";
 
 // resetDb() truncates; it must only ever run against the test branch's endpoint.

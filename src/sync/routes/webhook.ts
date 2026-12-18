@@ -1,14 +1,12 @@
 import { Hono } from "hono";
 import Stripe from "stripe";
-import { background } from "../background.ts";
-import { webhookSecret } from "../lib/config.ts";
-import { log } from "../lib/log.ts";
-import { objectRef } from "../sync/objects/index.ts";
-import { at } from "../sync/objects/shared.ts";
-import { backgroundSyncs } from "../sync/limit.ts";
-import { recordEvent } from "../sync/outbox.ts";
-import { cryptoProvider, stripe } from "../sync/stripe.ts";
-import { processEvent } from "../sync/worker.ts";
+import { background, log, webhookSecret } from "../host.ts";
+import { objectRef } from "../objects/index.ts";
+import { at } from "../objects/shared.ts";
+import { backgroundSyncs } from "../limit.ts";
+import { recordEvent } from "../outbox.ts";
+import { cryptoProvider, stripe } from "../stripe.ts";
+import { processEvent } from "../worker.ts";
 
 export const webhook = new Hono();
 

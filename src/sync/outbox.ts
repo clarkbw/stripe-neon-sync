@@ -1,7 +1,7 @@
 import { and, eq, inArray, lt, lte, or, sql } from "drizzle-orm";
-import { db } from "../db/client.ts";
-import { type EventSource, syncEvents } from "../db/stripe-schema.ts";
-import { log } from "../lib/log.ts";
+import { db } from "./host.ts";
+import { type EventSource, syncEvents } from "./schema.ts";
+import { log } from "./host.ts";
 
 export type SyncEvent = typeof syncEvents.$inferSelect;
 export type NewSyncEvent = {
